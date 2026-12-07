@@ -28,10 +28,10 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  *
  * Fetch "row" data from yml file and set as 'databaseRow'
  */
-readonly class SiteDatabaseEditRow implements FormDataProviderInterface
+class SiteDatabaseEditRow implements FormDataProviderInterface
 {
     public function __construct(
-        private SiteFinder $siteFinder,
+        private readonly SiteFinder $siteFinder,
     ) {}
 
     /**
