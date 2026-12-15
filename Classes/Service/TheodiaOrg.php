@@ -22,6 +22,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Exception\SiteNotFoundException;
+use TYPO3\CMS\Core\Log\LogManager;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -154,6 +155,13 @@ class TheodiaOrg
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_POST, true);
             curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+            $cloudflareChallenge = false;
+            curl_setopt($ch, CURLOPT_HEADERFUNCTION, static function ($curl, string $header) use (&$cloudflareChallenge): int {
+                if (preg_match('/^cf-mitigated:\s*challenge/i', $header)) {
+                    $cloudflareChallenge = true;
+                }
+                return strlen($header);
+            });
 
             $content = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -167,14 +175,30 @@ class TheodiaOrg
                     $useCache = file_exists($cacheFileName);
                 }
             } elseif ($httpCode === 403) {
-                throw new \RuntimeException(
-                    sprintf(
-                        "Your THEODIA API key is invalid, or your server's time is not synchronized (%s, server time: %s)",
-                        $this->describeApiKey($site),
-                        gmdate('Y-m-d\TH:i:s\Z')
-                    ),
-                    1758789409
-                );
+                if ($useCache) {
+                    // Do not break the website when stale data is available
+                    GeneralUtility::makeInstance(LogManager::class)->getLogger(__CLASS__)->warning(
+                        'THEODIA returned HTTP 403' . ($cloudflareChallenge ? ' (Cloudflare challenge)' : '') . ', using stale cache',
+                        ['cacheFile' => $cacheFileName]
+                    );
+                } elseif ($cloudflareChallenge) {
+                    throw new \RuntimeException(
+                        sprintf(
+                            'THEODIA is challenging this server with Cloudflare (HTTP 403, cf-mitigated: challenge), the request did not reach the API. Ask THEODIA to allowlist the IP address of this server (server time: %s)',
+                            gmdate('Y-m-d\\TH:i:s\\Z')
+                        ),
+                        1765799105
+                    );
+                } else {
+                    throw new \RuntimeException(
+                        sprintf(
+                            "Your THEODIA API key is invalid, or your server's time is not synchronized (%s, server time: %s)",
+                            $this->describeApiKey($site),
+                            gmdate('Y-m-d\\TH:i:s\\Z')
+                        ),
+                        1758789409
+                    );
+                }
             } else {
                 $useCache = file_exists($cacheFileName);
             }
