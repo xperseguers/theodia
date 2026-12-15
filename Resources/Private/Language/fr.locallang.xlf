@@ -40,6 +40,9 @@
             <trans-unit id="place.showOnMap">
                 <target>Afficher sur la carte</target>
             </trans-unit>
+            <trans-unit id="error.unavailable">
+                <target>L'horaire des célébrations est momentanément indisponible.</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

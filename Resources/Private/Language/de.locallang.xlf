@@ -40,6 +40,9 @@
             <trans-unit id="place.showOnMap">
                 <target>Auf der Karte anzeigen</target>
             </trans-unit>
+            <trans-unit id="error.unavailable">
+                <target>Der Zeitplan der Gottesdienste ist vorübergehend nicht verfügbar.</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

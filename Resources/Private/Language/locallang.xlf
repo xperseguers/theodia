@@ -40,6 +40,9 @@
             <trans-unit id="place.showOnMap">
                 <source>Show on map</source>
             </trans-unit>
+            <trans-unit id="error.unavailable">
+                <source>The schedule of celebrations is temporarily unavailable.</source>
+            </trans-unit>
         </body>
     </file>
 </xliff>

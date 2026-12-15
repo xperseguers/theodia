@@ -183,6 +183,15 @@
             <trans-unit id="site_theodia_calendar.name">
                 <target>Name</target>
             </trans-unit>
+            <trans-unit id="apiProblem.invalid_key">
+                <target>Ungültiger THEODIA-API-Schlüssel oder Serverzeit nicht synchronisiert</target>
+            </trans-unit>
+            <trans-unit id="apiProblem.cloudflare">
+                <target>THEODIA blockiert diesen Server (Cloudflare-Challenge)</target>
+            </trans-unit>
+            <trans-unit id="apiProblem.unavailable">
+                <target>THEODIA ist derzeit nicht verfügbar</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

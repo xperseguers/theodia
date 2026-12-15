@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 namespace Causal\Theodia\Preview;
 
+use Causal\Theodia\Service\TheodiaOrg;
 use TYPO3\CMS\Backend\Preview\StandardContentPreviewRenderer;
 use TYPO3\CMS\Backend\View\BackendLayout\Grid\GridColumnItem;
 use TYPO3\CMS\Core\Information\Typo3Version;
@@ -43,6 +44,19 @@ abstract class AbstractFlexFormPreviewRenderer extends StandardContentPreviewRen
 
         $pluginTitle = $languageService->sL($this->labelPrefix . 'title');
         $out[] = '<strong>' . htmlspecialchars($pluginTitle) . '</strong>';
+
+        $apiProblem = TheodiaOrg::getApiProblem();
+        if ($apiProblem !== null) {
+            $message = $languageService->sL('LLL:EXT:theodia/Resources/Private/Language/locallang_db.xlf:apiProblem.' . $apiProblem['problem']);
+            $details = array_filter([
+                $apiProblem['detail'],
+                date('Y-m-d H:i', $apiProblem['time']),
+            ]);
+            $out[] = '<div class="alert alert-danger mt-2 mb-0" role="alert">'
+                . htmlspecialchars($message)
+                . '<br><small>' . htmlspecialchars(implode(' - ', $details)) . '</small>'
+                . '</div>';
+        }
 
         $this->typo3Version = (new Typo3Version())->getMajorVersion();
         if ($this->typo3Version >= 14) {

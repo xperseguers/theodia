@@ -19,6 +19,7 @@ namespace Causal\Theodia\Controller;
 
 use Causal\Theodia\Service\TheodiaOrg;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\JsonResponse;
 use TYPO3\CMS\Core\Information\Typo3Version;
@@ -27,6 +28,7 @@ use TYPO3\CMS\Core\Site\Entity\SiteLanguage;
 use TYPO3\CMS\Core\Utility\ArrayUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
+use TYPO3\CMS\Extbase\Utility\LocalizationUtility;
 use TYPO3\CMS\Frontend\ContentObject\ContentObjectRenderer;
 
 class EventController extends ActionController
@@ -39,14 +41,18 @@ class EventController extends ActionController
      */
     protected $service;
 
+    protected LoggerInterface $logger;
+
     /**
      * TheodiaController constructor.
      *
      * @param TheodiaOrg $service
+     * @param LoggerInterface $logger
      */
-    public function __construct(TheodiaOrg $service)
+    public function __construct(TheodiaOrg $service, LoggerInterface $logger)
     {
         $this->service = $service;
+        $this->logger = $logger;
     }
 
     public function listAction(): ResponseInterface
@@ -54,11 +60,15 @@ class EventController extends ActionController
         if ((bool)$this->settings['iframe']) {
             return $this->generateIframeSnippet();
         }
-        $events = $this->service->getEventsByCalendars(
-            GeneralUtility::intExplode(',', $this->settings['calendars']),
-            static::MAX_EVENTS,
-            static::CACHE_LIFETIME
-        );
+        try {
+            $events = $this->service->getEventsByCalendars(
+                GeneralUtility::intExplode(',', $this->settings['calendars']),
+                static::MAX_EVENTS,
+                static::CACHE_LIFETIME
+            );
+        } catch (\RuntimeException $e) {
+            return $this->createUnavailableResponse($e, false);
+        }
 
         // Apply filtering
         $events = $this->filterEvents($events);
@@ -131,11 +141,15 @@ class EventController extends ActionController
             return new JsonResponse([], 400);
         }
 
-        $events = $this->service->getEventsByCalendars(
-            $calendars,
-            static::MAX_EVENTS,
-            static::CACHE_LIFETIME
-        );
+        try {
+            $events = $this->service->getEventsByCalendars(
+                $calendars,
+                static::MAX_EVENTS,
+                static::CACHE_LIFETIME
+            );
+        } catch (\RuntimeException $e) {
+            return $this->createUnavailableResponse($e, true);
+        }
 
         // Apply filtering
         $events = $this->filterEvents($events);
@@ -161,6 +175,33 @@ class EventController extends ActionController
             'numberEvents' => count($events),
             'html' => trim($html),
         ]);
+    }
+
+    /**
+     * Logs the problem and renders a message in place of the plugin, instead of letting the exception
+     * break the whole page.
+     */
+    protected function createUnavailableResponse(\RuntimeException $e, bool $json): ResponseInterface
+    {
+        $this->logger->error('Could not fetch THEODIA events: ' . $e->getMessage(), ['exception' => $e]);
+
+        // Do not keep the error message in the page cache
+        if ((new Typo3Version())->getMajorVersion() >= 13) {
+            $cacheInstruction = $this->request->getAttribute('frontend.cache.instruction');
+            $cacheInstruction?->disableCache('EXT:theodia: THEODIA is not available');
+        } else {
+            $GLOBALS['TSFE']->no_cache = true;
+        }
+
+        $message = LocalizationUtility::translate('error.unavailable', 'theodia')
+            ?? 'The schedule of celebrations is temporarily unavailable.';
+        if ($json) {
+            return new JsonResponse(['error' => $message], 503);
+        }
+
+        return $this->htmlResponse(
+            '<div class="alert alert-warning theodia-error" role="alert">' . htmlspecialchars($message) . '</div>'
+        );
     }
 
     /**

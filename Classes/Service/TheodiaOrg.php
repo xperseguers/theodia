@@ -34,6 +34,48 @@ class TheodiaOrg
     ) {}
 
     /**
+     * Returns the last API problem detected while contacting THEODIA, if any.
+     *
+     * @return array{problem: string, detail: string, time: int}|null
+     */
+    public static function getApiProblem(): ?array
+    {
+        $fileName = self::getApiProblemFileName();
+        if (!is_file($fileName)) {
+            return null;
+        }
+        $data = json_decode((string)file_get_contents($fileName), true);
+        if (!is_array($data) || !isset($data['problem'], $data['time'])) {
+            return null;
+        }
+
+        return [
+            'problem' => (string)$data['problem'],
+            'detail' => (string)($data['detail'] ?? ''),
+            'time' => (int)$data['time'],
+        ];
+    }
+
+    private static function getApiProblemFileName(): string
+    {
+        return Environment::getVarPath() . '/transient/theodia_api_problem.json';
+    }
+
+    private function recordApiProblem(?string $problem, string $detail = ''): void
+    {
+        if ($problem === null) {
+            if (is_file(self::getApiProblemFileName())) {
+                @unlink(self::getApiProblemFileName());
+            }
+            return;
+        }
+        GeneralUtility::writeFile(
+            self::getApiProblemFileName(),
+            (string)json_encode(['problem' => $problem, 'detail' => $detail, 'time' => time()])
+        );
+    }
+
+    /**
      * @return array<int, string>
      */
     public static function getTheodiaCalendars(int $storage): array
@@ -62,6 +104,7 @@ class TheodiaOrg
      * @param int[] $calendars
      * @return list<array<string, mixed>>
      * @throws \DateMalformedStringException
+     * @throws \RuntimeException if THEODIA cannot be reached with a valid configuration
      */
     public function getEventsByCalendars(array $calendars, int $items = 10, int $cacheLifeTime = 14400): array
     {
@@ -171,20 +214,27 @@ class TheodiaOrg
                 $data = json_decode($content, true) ?? [];
                 if ($data && !isset($data['error'])) {
                     GeneralUtility::writeFile($cacheFileName, $content);
+                    $this->recordApiProblem(null);
                 } else {
                     $useCache = file_exists($cacheFileName);
                 }
-            } elseif ($httpCode === 403) {
+            } elseif (in_array($httpCode, [400, 401, 403], true)) {
+                // THEODIA answers with 400 on a wrong signature (key or time), 403 may come from Cloudflare
+                $this->recordApiProblem(
+                    $cloudflareChallenge ? 'cloudflare' : 'invalid_key',
+                    $cloudflareChallenge ? '' : $this->describeApiKey($site)
+                );
                 if ($useCache) {
                     // Do not break the website when stale data is available
                     GeneralUtility::makeInstance(LogManager::class)->getLogger(__CLASS__)->warning(
-                        'THEODIA returned HTTP 403' . ($cloudflareChallenge ? ' (Cloudflare challenge)' : '') . ', using stale cache',
+                        'THEODIA returned HTTP ' . $httpCode . ($cloudflareChallenge ? ' (Cloudflare challenge)' : '') . ', using stale cache',
                         ['cacheFile' => $cacheFileName]
                     );
                 } elseif ($cloudflareChallenge) {
                     throw new \RuntimeException(
                         sprintf(
-                            'THEODIA is challenging this server with Cloudflare (HTTP 403, cf-mitigated: challenge), the request did not reach the API. Ask THEODIA to allowlist the IP address of this server (server time: %s)',
+                            'THEODIA is challenging this server with Cloudflare (HTTP %d, cf-mitigated: challenge), the request did not reach the API. Ask THEODIA to allowlist the IP address of this server (server time: %s)',
+                            $httpCode,
                             gmdate('Y-m-d\\TH:i:s\\Z')
                         ),
                         1765799105
@@ -200,6 +250,7 @@ class TheodiaOrg
                     );
                 }
             } else {
+                $this->recordApiProblem('unavailable', 'HTTP ' . $httpCode);
                 $useCache = file_exists($cacheFileName);
             }
         }
