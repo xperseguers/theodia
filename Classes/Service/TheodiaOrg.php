@@ -167,7 +167,14 @@ class TheodiaOrg
                     $useCache = file_exists($cacheFileName);
                 }
             } elseif ($httpCode === 403) {
-                throw new \RuntimeException("Your THEODIA API key is invalid, or your server's time is not synchronized", 1758789409);
+                throw new \RuntimeException(
+                    sprintf(
+                        "Your THEODIA API key is invalid, or your server's time is not synchronized (%s, server time: %s)",
+                        $this->describeApiKey($site),
+                        gmdate('Y-m-d\TH:i:s\Z')
+                    ),
+                    1758789409
+                );
             } else {
                 $useCache = file_exists($cacheFileName);
             }
@@ -481,6 +488,23 @@ class TheodiaOrg
     /**
      * Returns the HTTP header to sign the GraphQL query with the configured key
      */
+    /**
+     * Returns a masked description of the configured API key, safe to be logged.
+     */
+    private function describeApiKey(Site $site): string
+    {
+        $key = (string)($site->getConfiguration()['tx_theodia_api_key'] ?? '');
+        $length = strlen($key);
+        if ($length === 0) {
+            return 'key: none';
+        }
+        $masked = $length > 8
+            ? substr($key, 0, 4) . '…' . substr($key, -4)
+            : str_repeat('*', $length);
+
+        return sprintf('key: %s, %d chars', $masked, $length);
+    }
+
     private function sign(Site $site, string $payload): string
     {
         $key = $site->getConfiguration()['tx_theodia_api_key'] ?? null;
