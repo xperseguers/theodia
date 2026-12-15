@@ -57,7 +57,7 @@
     },
     "typo3/cms": {
       "extension-key": "theodia",
-      "version": "3.2.0-dev",
+      "version": "3.2.0",
       "Package": {
         "providesPackages": {}
       }
