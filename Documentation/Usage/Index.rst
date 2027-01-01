@@ -37,11 +37,9 @@ Settings
 Any setting needs to be prefixed with :typoscript:`plugin.tx_theodia.settings.`
 if you want to configure the plugin purely in TypoScript.
 
-.. only:: html
-
-   .. contents:: Settings
-      :depth: 1
-      :local:
+.. contents:: Settings
+   :depth: 1
+   :local:
 
 .. _pluginNumberOfEvents:
 
