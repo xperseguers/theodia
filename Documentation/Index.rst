@@ -20,6 +20,9 @@ THEODIA
 :Author:
    Xavier Perseguers
 
+:Copyright:
+   2023-2027
+
 :License:
    This document is published under the
    `Creative Commons BY 4.0 <https://creativecommons.org/licenses/by/4.0/>`__
